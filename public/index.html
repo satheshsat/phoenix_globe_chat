@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Globe Chat — Real-Time 3D Global Chat</title>
+  <meta name="description" content="Real-time 3D interactive global chat application built with Socket.IO and Express.js">
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- App Styles -->
+  <link rel="stylesheet" href="style.css">
+  <!-- Local Vendor Scripts (Offline & Fast) -->
+  <script src="vendor/globe.gl.min.js"></script>
+  <script src="vendor/socket.io.min.js"></script>
+</head>
+<body>
+
+  <!-- Fullscreen 3D Globe Canvas Container -->
+  <div id="globeViz"></div>
+
+  <!-- Top Navigation & Status Bar -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-logo">
+        <span class="globe-icon">🌍</span>
+        <span class="pulse-ring"></span>
+      </div>
+      <div class="brand-text">
+        <h1>GLOBE<span class="accent-text">CHAT</span></h1>
+        <div class="status-indicator">
+          <span class="status-dot connected" id="connectionDot"></span>
+          <span class="status-label" id="connectionText">Connected</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Global Statistics -->
+    <div class="global-stats">
+      <div class="stat-pill" title="Total Explorers Online">
+        <span class="stat-icon">👥</span>
+        <span class="stat-value" id="onlineUsersCount">1</span>
+        <span class="stat-label">Online</span>
+      </div>
+      <div class="stat-pill" title="Active Countries">
+        <span class="stat-icon">🌐</span>
+        <span class="stat-value" id="activeCountriesCount">1</span>
+        <span class="stat-label">Countries</span>
+      </div>
+    </div>
+
+    <!-- Header Control Actions -->
+    <div class="header-actions">
+      <button id="toggleThemeBtn" class="action-btn" title="Toggle Globe Skin (Night / Blue Marble / Dark Cyber)">
+        <span class="btn-icon">🌌</span>
+        <span class="btn-text">Skin</span>
+      </button>
+
+      <button id="toggleRotateBtn" class="action-btn active" title="Toggle Auto-Rotation">
+        <span class="btn-icon">🔄</span>
+        <span class="btn-text">Rotate</span>
+      </button>
+
+      <button id="toggleSoundBtn" class="action-btn active" title="Toggle Audio Sound FX">
+        <span class="btn-icon" id="soundIcon">🔊</span>
+      </button>
+
+      <button id="openUsersModalBtn" class="action-btn" title="View Active Explorers">
+        <span class="btn-icon">📍</span>
+        <span class="btn-text">Explorers</span>
+      </button>
+
+      <button id="openProfileBtn" class="action-btn user-profile-pill" title="Edit Profile & Location">
+        <span class="user-color-indicator" id="headerUserDot"></span>
+        <span class="header-username" id="headerUsername">Explorer</span>
+        <span class="header-flag" id="headerUserFlag">🌍</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Relocate Banner Overlay (Active when user clicks "Pick Location on Globe") -->
+  <div id="relocateBanner" class="relocate-banner hidden">
+    <div class="relocate-content">
+      <span class="relocate-icon">🎯</span>
+      <span>Click anywhere on the globe to set your new location</span>
+      <button id="cancelRelocateBtn" class="secondary-btn btn-sm">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Main Chat Drawer / Widget -->
+  <aside id="chatDrawer" class="chat-drawer">
+    <!-- Chat Header -->
+    <div class="chat-header">
+      <div class="chat-header-title">
+        <span class="chat-title-icon">💬</span>
+        <h3>Global Channel</h3>
+        <span class="chat-channel-badge">LIVE</span>
+      </div>
+      <div class="chat-header-actions">
+        <button id="flyToMeBtn" class="icon-btn" title="Fly to My Location">
+          <span>🎯</span>
+        </button>
+        <button id="clearChatBtn" class="icon-btn" title="Clear Chat Screen">
+          <span>🧹</span>
+        </button>
+        <button id="minimizeChatBtn" class="icon-btn" title="Minimize / Expand Chat">
+          <span id="minimizeIcon">➖</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Chat Messages Container -->
+    <div id="chatMessages" class="chat-messages">
+      <!-- Welcome message placeholder -->
+      <div class="system-message welcome-box">
+        <div class="welcome-header">
+          <span class="welcome-emoji">🛰️</span>
+          <h4>Welcome to Globe Chat</h4>
+        </div>
+        <p>Send messages in real-time across the globe. Each message shoots glowing arcs and beacons on the 3D map. Click any message to fly the camera to that user!</p>
+      </div>
+    </div>
+
+    <!-- Typing Indicator -->
+    <div id="typingIndicator" class="typing-indicator hidden">
+      <span class="typing-dots">
+        <span></span><span></span><span></span>
+      </span>
+      <span id="typingText" class="typing-text">Someone is typing...</span>
+    </div>
+
+    <!-- Quick Emoji Reaction Bar -->
+    <div class="quick-reactions">
+      <button class="emoji-btn" data-emoji="👋">👋</button>
+      <button class="emoji-btn" data-emoji="❤️">❤️</button>
+      <button class="emoji-btn" data-emoji="🔥">🔥</button>
+      <button class="emoji-btn" data-emoji="🚀">🚀</button>
+      <button class="emoji-btn" data-emoji="🌍">🌍</button>
+      <button class="emoji-btn" data-emoji="✨">✨</button>
+      <button class="emoji-btn" data-emoji="⚡">⚡</button>
+    </div>
+
+    <!-- Chat Input Form -->
+    <form id="chatForm" class="chat-form">
+      <div class="input-wrapper">
+        <input 
+          type="text" 
+          id="chatInput" 
+          placeholder="Type a global message..." 
+          autocomplete="off" 
+          maxlength="280"
+          required
+        />
+        <button type="submit" id="sendBtn" class="send-btn" title="Send Message">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+        </button>
+      </div>
+    </form>
+  </aside>
+
+  <!-- Active Explorers Modal / Side Sheet -->
+  <div id="usersModal" class="modal-backdrop hidden">
+    <div class="modal-card users-modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>👥</span>
+          <h3>Active Explorers (<span id="modalUsersCount">0</span>)</h3>
+        </div>
+        <button id="closeUsersModalBtn" class="close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="explorersList" class="explorers-list">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile & Location Settings Modal -->
+  <div id="profileModal" class="modal-backdrop hidden">
+    <div class="modal-card profile-modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>⚙️</span>
+          <h3>Explorer Profile & Location</h3>
+        </div>
+        <button id="closeProfileModalBtn" class="close-btn">&times;</button>
+      </div>
+      <form id="profileForm" class="modal-body profile-form">
+        <!-- Display Name -->
+        <div class="form-group">
+          <label for="profileUsernameInput">Explorer Name</label>
+          <input 
+            type="text" 
+            id="profileUsernameInput" 
+            maxlength="24" 
+            placeholder="Choose username..."
+            required
+          />
+        </div>
+
+        <!-- Color Selection -->
+        <div class="form-group">
+          <label>Avatar Beacon Color</label>
+          <div class="color-picker-grid" id="colorPickerGrid">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Location Preset Selection -->
+        <div class="form-group">
+          <label for="citySelect">Choose Location</label>
+          <div class="input-row">
+            <select id="citySelect">
+              <option value="">-- Select World City --</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Quick Location Actions -->
+        <div class="location-actions">
+          <button type="button" id="detectLocationBtn" class="secondary-btn">
+            <span>📍</span> Detect My Location
+          </button>
+          <button type="button" id="pickOnGlobeBtn" class="secondary-btn">
+            <span>🎯</span> Pick on 3D Globe
+          </button>
+        </div>
+
+        <!-- Coordinates Display -->
+        <div class="coords-display">
+          <div><small>Latitude:</small> <span id="currentLatText">0.00°</span></div>
+          <div><small>Longitude:</small> <span id="currentLngText">0.00°</span></div>
+          <div><small>Current City:</small> <span id="currentCityText">Unknown</span></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="cancelProfileBtn" class="secondary-btn">Cancel</button>
+          <button type="submit" class="primary-btn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Notification Toasts Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- App Script -->
+  <script src="app.js"></script>
+</body>
+</html>
